@@ -1,0 +1,284 @@
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local Window = WindUI:CreateWindow({
+    Title = "My Super Hub",
+    Icon = "door-open",
+    Author = "by .ftgs and .ftgs",
+    Folder = "MySuperHub",
+    Size = UDim2.fromOffset(580, 460),
+    MinSize = Vector2.new(560, 350),
+    MaxSize = Vector2.new(850, 560),
+    ToggleKey = Enum.KeyCode.LeftShift,
+    Transparent = true,
+    Theme = "Dark",
+    Resizable = true,
+    SideBarWidth = 200,
+    BackgroundImageTransparency = 0.42,
+    HideSearchBar = true,
+    ScrollBarEnabled = false,
+})
+
+Window:EditOpenButton({
+    Title = "Open Here",
+    Icon = "monitor",
+    CornerRadius = UDim.new(0,16),
+    StrokeThickness = 2,
+    Color = ColorSequence.new( -- gradient
+        Color3.fromHex("FF0F7B"), 
+        Color3.fromHex("F89B29")
+    ),
+    OnlyMobile = false,
+    Enabled = true,
+    Draggable = true,
+})
+
+local Tab = Window:Tab({
+    Title = "Bring",
+    Icon = "bird",
+    Locked = false,
+})
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local itemsFolder = Workspace:WaitForChild("Items")
+
+local spawnLocations = {
+    ["Campfire"] = Vector3.new(0, 14, 2),
+    ["Scrapper"] = Vector3.new(21, 6, -5),
+    ["Player"]   = nil,
+}
+
+local bringSpeed = {
+    ["Slow"]       = 0.5,
+    ["Normal"]     = 0.2,
+    ["Fast"]       = 0.05,
+    ["Super Fast"] = 0,
+}
+
+local targetPosition = spawnLocations["Campfire"]
+local currentDelay   = bringSpeed["Normal"]
+local selectedFuel   = {}
+local selectedFood   = {}
+local selectedMental = {}
+local selectedTool = {}
+
+if not getgenv().Network then
+    getgenv().Network = {BaseParts = {}, Velocity = Vector3.new(14,14,14)}
+    RunService.Heartbeat:Connect(function()
+        pcall(function()
+            sethiddenproperty(LocalPlayer, "SimulationRadius", 1e9)
+        end)
+        for i = #getgenv().Network.BaseParts, 1, -1 do
+            local part = getgenv().Network.BaseParts[i]
+            if not part or not part:IsDescendantOf(Workspace) then
+                table.remove(getgenv().Network.BaseParts, i)
+            end
+        end
+    end)
+end
+
+local function bringItem(itemName)
+    local pos = targetPosition
+    if pos == nil then
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            pos = hrp.Position
+        else
+            return
+        end
+    end
+
+    for _, item in pairs(itemsFolder:GetChildren()) do
+        if item.Name == itemName and item:IsA("Model") then
+            local partToBring = item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")
+            if partToBring then
+                pcall(function() sethiddenproperty(partToBring,"NetworkOwnershipRule",Enum.NetworkOwnership.Manual) end)
+                if not table.find(getgenv().Network.BaseParts, partToBring) then
+                    table.insert(getgenv().Network.BaseParts, partToBring)
+                end
+
+                partToBring.CFrame = CFrame.new(pos)
+
+                RS.RemoteEvents.RequestStartDraggingItem:FireServer(item)
+                RS.RemoteEvents.StopDraggingItem:FireServer(item)
+
+                table.remove(getgenv().Network.BaseParts, table.find(getgenv().Network.BaseParts, partToBring))
+                pcall(function() sethiddenproperty(partToBring,"NetworkOwnershipRule",Enum.NetworkOwnership.Automatic) end)
+            end
+        end
+    end
+end
+
+local SpawnDropdown = Tab:Dropdown({
+    Title = "Spawn Location",
+    Desc = "this will create a different spawn position, for iron or gear change to Scrapper",
+    Values = { "Campfire", "Scrapper", "Player" },
+    Value = "Campfire",
+    Callback = function(option)
+        targetPosition = spawnLocations[option]
+    end
+})
+
+local SpeedDropdown = Tab:Dropdown({
+    Title = "Bring Mode",
+    Desc = "don't make this too fast bro it will make your phone lagging",
+    Values = { "Slow", "Normal", "Fast", "Super Fast" },
+    Value = "Normal",
+    Callback = function(option)
+        currentDelay = bringSpeed[option]
+    end
+})
+
+local Section = Tab:Section({ 
+    Title = "Fuel Section",
+})
+
+local FuelDropdown = Tab:Dropdown({
+    Title = "Fuel",
+    Desc = "Well bro, this will make the map wider",
+    Values = { "Coal", "Log", "Fuel Canister", "Oil Barrel" },
+    Value = { "Coal" },
+    Multi = true,
+    AllowNone = true,
+    Callback = function(option)
+        selectedFuel = option
+    end
+})
+
+local FuelButton = Tab:Button({
+    Title = "Bring Fuel",
+    Desc = "Click here to bring fuel!",
+    Locked = false,
+    Callback = function()
+        for _, itemName in pairs(selectedFuel) do
+            bringItem(itemName)
+            if currentDelay > 0 then
+                task.wait(currentDelay)
+            end
+        end
+    end
+})
+
+local Section = Tab:Section({ 
+    Title = "Food Section",
+})
+
+local FoodDropdown = Tab:Dropdown({
+    Title = "Food",
+    Desc = "Be careful, this can make your phone Freeze",
+    Values = { "Carrot", "Corn", "Cake", "Chilli", "Berry", "Sweet Potato", "Strawberry", "Sandwich", "Steak", "Morsel", "Ribs" },
+    Value = { "Berry" },
+    Multi = true,
+    AllowNone = true,
+    Callback = function(option)
+        selectedFood = option
+    end
+})
+
+local FoodButton = Tab:Button({
+    Title = "Bring Food",
+    Desc = "Click here to bring selected food",
+    Locked = false,
+    Callback = function()
+        for _, itemName in pairs(selectedFood) do
+            bringItem(itemName)
+            if currentDelay > 0 then
+                task.wait(currentDelay)
+            end
+        end
+    end
+})
+
+local Section = Tab:Section({ 
+    Title = "Mental Section",
+})
+
+local FoodDropdown = Tab:Dropdown({
+    Title = "Mental",
+    Desc = "I recommend changing location to Scrapper",
+    Values = { "Broken Fan", "Sheet Metal", "Bolt", "Old Car Engine", "Broken Microwave", "Cultist Gem", "Washing Machine", "Tyre", "Gem of the Forest Fragment", "UFO Junk", "UFO Component" },
+    Value = { "Bolt" },
+    Multi = true,
+    AllowNone = true,
+    Callback = function(option)
+        selectedMental = option
+    end
+})
+
+local FoodButton = Tab:Button({
+    Title = "Bring Mental",
+    Desc = "Click here to bring selected Mental",
+    Locked = false,
+    Callback = function()
+        for _, itemName in pairs(selectedMental) do
+            bringItem(itemName)
+            if currentDelay > 0 then
+                task.wait(currentDelay)
+            end
+        end
+    end
+})
+
+local Section = Tab:Section({ 
+    Title = "Tool Section",
+})
+
+local FoodDropdown = Tab:Dropdown({
+    Title = "Tool",
+    Desc = "If you want",
+    Values = { "Old Flashlight", "Bandage", "Medkit", "Strong Flashlight", "Good Axe", "Strong Axe", "Chainsaw", "Giant Sack", "Kunai", "Morningstar", "Wildfire", "Spear", "infernal Sack", "Defense Blueprint", "Bear Trap Blueprint", "Lava Mine Blueprint", "Poison Spear", },
+    Value = { "Bandage" },
+    Multi = true,
+    AllowNone = true,
+    Callback = function(option)
+        selectedTool = option
+    end
+})
+
+local FoodButton = Tab:Button({
+    Title = "Bring Tool",
+    Desc = "Click here to bring selected Tool",
+    Locked = false,
+    Callback = function()
+        for _, itemName in pairs(selectedTool) do
+            bringItem(itemName)
+            if currentDelay > 0 then
+                task.wait(currentDelay)
+            end
+        end
+    end
+})
+
+local Section = Tab:Section({ 
+    Title = "Gun Section",
+})
+
+local FoodDropdown = Tab:Dropdown({
+    Title = "Gun",
+    Desc = "because this item is rare, maybe some items will not appear",
+    Values = { "Revolver", "Revolver Ammo", "Rifle", "Rifle Ammo", "Tactical Shotgun", "Raygun", "Laser Canon", "Crossbow", "Infernal Crossbow", "Leather Body", "Iron body", "Alien Armour", },
+    Value = { "Rifle" },
+    Multi = true,
+    AllowNone = true,
+    Callback = function(option)
+        selectedTool = option
+    end
+})
+
+local FoodButton = Tab:Button({
+    Title = "Bring Gun",
+    Desc = "Click here to bring selected Gun",
+    Locked = false,
+    Callback = function()
+        for _, itemName in pairs(selectedTool) do
+            bringItem(itemName)
+            if currentDelay > 0 then
+                task.wait(currentDelay)
+            end
+        end
+    end
+})
